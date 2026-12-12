@@ -9,6 +9,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [ApiController::class,'user']);
     Route::get('/tickets', [ApiController::class,'tickets'])->name('tickets.index');
     Route::get('/tickets/summary', [ApiController::class,'ticketSummary']);
+    Route::get('/tickets/search', [ApiController::class,'searchTickets'])->name('tickets.search');
     Route::post('/tickets', [ApiController::class,'createTicket'])->name('tickets.store');
     Route::get('/tickets/{ticket}', [ApiController::class,'ticket']);
     Route::patch('/tickets/{ticket}', [ApiController::class,'updateTicket'])->name('tickets.update');
