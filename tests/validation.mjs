@@ -18,7 +18,7 @@ assert.equal(validation.errors.description, 'Description is required.');
 description.valid = true;
 validation.interact({ target: description });
 assert.equal(validation.validate(form), true);
-validation.server({ response: { data: { errors: { title: ['Already exists.'] } } } });
+validation.server({ response: { status: 422, data: { errors: { title: ['Already exists.'] } } } });
 assert.equal(validation.errors.title, 'Already exists.');
 validation.interact({ target: title });
 assert.equal(validation.errors.title, '');

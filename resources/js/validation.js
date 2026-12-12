@@ -25,6 +25,7 @@ export function useFormValidation() {
     return valid;
   }
   function server(error) {
+    if (error.response?.status !== 422) return;
     for (const [name, messages] of Object.entries(error.response?.data?.errors || {})) {
       touched[name] = true;
       errors[name] = Array.isArray(messages) ? messages[0] : String(messages);

@@ -3,11 +3,11 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, auth } from './state';
 const router = useRouter(); const mobile = ref(false);
-const links = [{to:'/',label:'Dashboard'},{to:'/tickets',label:'Tickets'},{to:'/knowledge',label:'Knowledge Base'},{to:'/reports',label:'Reports',staff:true},{to:'/categories',label:'Categories',admin:true}];
+const links = [{to:'/',label:'Dashboard'},{to:'/tickets',label:'Tickets'},{to:'/knowledge',label:'Knowledge Base'},{to:'/reports',label:'Reports',staff:true},{to:'/categories',label:'Categories',admin:true},{to:'/users',label:'User Management',admin:true}];
 async function logout() { try { await api.post('/spa/logout'); } finally { auth.user=null; router.push('/login'); } }
 </script>
 <template>
-  <router-view v-if="$route.path === '/login'" />
+  <router-view v-if="$route.meta.public" />
   <div v-else class="min-h-screen bg-slate-100 text-slate-900">
     <div v-if="mobile" class="fixed inset-0 z-20 bg-slate-950/50 lg:hidden" @click="mobile=false"></div>
     <aside class="fixed inset-y-0 left-0 z-30 w-64 bg-[#10243f] text-white transition-transform lg:translate-x-0" :class="mobile?'translate-x-0':'-translate-x-full'">

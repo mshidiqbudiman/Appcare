@@ -11,14 +11,15 @@ use Illuminate\Support\Facades\DB;
 class ApiController extends Controller {
     private function ok(mixed $data, int $code = 200): JsonResponse { return response()->json(['data'=>$data],$code); }
     private function fail(string $message, int $code): JsonResponse { return response()->json(['message'=>$message],$code); }
-    private function canView(Ticket $ticket): bool { $user=Auth::user(); return $user->role !== 'reporter' || $ticket->reporter_id === $user->id; }
+    private function canView(Ticket $ticket): bool { return $ticket->canBeViewedBy(Auth::user()); }
     private function staff(): bool { return in_array(Auth::user()->role,['admin','support'],true); }
     private function log(Ticket $ticket, string $action, string $notes, ?string $previous = null, ?string $next = null): void { $ticket->logs()->create(['user_id'=>Auth::id(),'action'=>$action,'notes'=>$notes,'previous_status'=>$previous,'new_status'=>$next]); }
 
     public function login(ApiRequest $request): JsonResponse {
         $data=$request->validated();
-        if (!Auth::attempt(['email'=>$data['email'],'password'=>$data['password']])) return $this->fail('Invalid credentials.',401);
-        $user=Auth::user();
+        $account=User::whereRaw('LOWER(email) = ?',[mb_strtolower(trim($data['email']))])->first();
+        if (!$account || !Auth::guard('web')->attempt(['email'=>$account->email,'password'=>$data['password'],'is_active'=>true])) return $this->fail('Invalid credentials.',401);
+        $user=Auth::guard('web')->user();
         return $this->ok(['user'=>$user,'token'=>$user->createToken($data['device_name']??'api')->plainTextToken]);
     }
     public function logout(Request $request): JsonResponse { $request->user()->currentAccessToken()?->delete(); return $this->ok(['message'=>'Logged out.']); }
@@ -113,6 +114,21 @@ class ApiController extends Controller {
     public function supportAgents(): JsonResponse { if (!$this->staff()) return $this->fail('Forbidden.',403); return $this->ok(User::whereIn('role',['admin','support'])->orderBy('name')->get(['id','name','role'])); }
     public function createCategory(ApiRequest $request): JsonResponse { if (Auth::user()->role!=='admin') return $this->fail('Forbidden.',403); return $this->ok(Category::create($request->validated()),201); }
     public function updateCategory(ApiRequest $request, Category $category): JsonResponse { if (Auth::user()->role!=='admin') return $this->fail('Forbidden.',403); $category->update($request->validated()); return $this->ok($category->refresh()); }
-    public function articles(Request $request): JsonResponse { $d=$request->validate(['search'=>'sometimes|string|max:100','page'=>'sometimes|integer|min:1']); $q=KnowledgeArticle::query(); if (!empty($d['search'])) { $term='%'.addcslashes($d['search'],'%_\\').'%'; $q->where(fn($query)=>$query->where('title','ilike',$term)->orWhere('problem','ilike',$term)->orWhere('solution','ilike',$term)); } return $this->ok($q->latest()->paginate(15)); }
+    public function articles(Request $request): JsonResponse {
+        $d=$request->validate(['search'=>'sometimes|string|max:100','page'=>'sometimes|integer|min:1']);
+        $q=KnowledgeArticle::query();
+        if (!empty($d['search'])) { $term='%'.addcslashes($d['search'],'%_\\').'%'; $q->where(fn($query)=>$query->where('title','ilike',$term)->orWhere('problem','ilike',$term)->orWhere('solution','ilike',$term)); }
+        $result=$q->latest()->paginate(15);
+        $ticketIds=$result->getCollection()->pluck('ticket_id')->filter()->unique();
+        $visible=Ticket::visibleTo($request->user())->whereIn('id',$ticketIds)->pluck('id')->flip();
+        $result->through(function ($article) use ($visible) {
+            $data=$article->toArray();
+            $allowed=$article->ticket_id!==null && $visible->has($article->ticket_id);
+            $data['can_view_linked_ticket']=$allowed;
+            if (!$allowed) $data['ticket_id']=null;
+            return $data;
+        });
+        return $this->ok($result);
+    }
     public function createArticle(ApiRequest $request): JsonResponse { if (!$this->staff()) return $this->fail('Forbidden.',403); $d=$request->validated(); if (!empty($d['ticket_id']) && Auth::user()->role==='support' && Ticket::find($d['ticket_id'])->status==='open') return $this->fail('Ticket has no investigation.',422); return $this->ok(KnowledgeArticle::create($d+['created_by'=>Auth::id()]),201); }
 }

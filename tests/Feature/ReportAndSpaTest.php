@@ -10,6 +10,12 @@ class ReportAndSpaTest extends TestCase {
     use RefreshDatabase;
     protected function setUp(): void { parent::setUp(); if (config('database.default')!=='pgsql' || config('database.connections.pgsql.database')!=='appcare_test') $this->fail('Tests require appcare_test PostgreSQL database.'); }
     private function user(string $role): User { return User::create(['name'=>ucfirst($role),'email'=>uniqid().'@example.test','password'=>Hash::make('test-only-password'),'role'=>$role]); }
+    public function test_spa_login_rejects_wrong_password_and_unknown_email(): void {
+        $user=$this->user('support');
+        $this->postJson('/spa/login',['email'=>$user->email,'password'=>'incorrect-test-value'])->assertUnauthorized()->assertJsonPath('message','Invalid credentials.');
+        $this->postJson('/spa/login',['email'=>'unknown@example.test','password'=>'incorrect-test-value'])->assertUnauthorized()->assertJsonPath('message','Invalid credentials.');
+        $this->getJson('/api/user')->assertUnauthorized()->assertJsonPath('message','Please sign in to continue.');
+    }
     public function test_spa_session_login_preserves_token_api(): void {
         $user=$this->user('support');
         $this->postJson('/spa/login',['email'=>$user->email,'password'=>'test-only-password'])->assertOk()->assertJsonPath('data.role','support');
