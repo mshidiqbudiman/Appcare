@@ -8,11 +8,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [ApiController::class,'logout']);
     Route::get('/user', [ApiController::class,'user']);
     Route::get('/tickets', [ApiController::class,'tickets'])->name('tickets.index');
+    Route::get('/tickets/summary', [ApiController::class,'ticketSummary']);
     Route::post('/tickets', [ApiController::class,'createTicket'])->name('tickets.store');
     Route::get('/tickets/{ticket}', [ApiController::class,'ticket']);
     Route::patch('/tickets/{ticket}', [ApiController::class,'updateTicket'])->name('tickets.update');
     Route::patch('/tickets/{ticket}/assign', [ApiController::class,'assign'])->name('tickets.assign');
     Route::patch('/tickets/{ticket}/status', [ApiController::class,'status'])->name('tickets.status');
+    Route::patch('/tickets/{ticket}/cancel', [ApiController::class,'cancel'])->name('tickets.cancel');
     Route::post('/tickets/{ticket}/logs', [ApiController::class,'createLog'])->name('tickets.logs.store');
     Route::get('/tickets/{ticket}/logs', [ApiController::class,'logs']);
     Route::post('/tickets/{ticket}/resolution', [ApiController::class,'resolution'])->name('tickets.resolution');

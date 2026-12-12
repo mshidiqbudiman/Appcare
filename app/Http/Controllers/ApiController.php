@@ -7,7 +7,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class ApiController extends Controller {
     private function ok(mixed $data, int $code = 200): JsonResponse { return response()->json(['data'=>$data],$code); }
@@ -27,37 +26,67 @@ class ApiController extends Controller {
     public function tickets(ApiRequest $request): JsonResponse {
         $d=$request->validated(); $q=Ticket::query()->with(['category','reporter','assignee']);
         if (Auth::user()->role==='reporter') $q->where('reporter_id',Auth::id());
+        $overall=(clone $q)->count();
         foreach (['status','priority','category_id'] as $key) if (isset($d[$key])) $q->where($key,$d[$key]);
         if (isset($d['search'])) { $term='%'.addcslashes($d['search'],'%_\\').'%'; $q->where(fn($query)=>$query->where('title','ilike',$term)->orWhere('ticket_number','ilike',$term)); }
-        return $this->ok($q->latest()->orderByDesc('id')->paginate($d['per_page']??15));
+        $result=$q->orderByDesc('created_at')->orderByDesc('id')->paginate($d['per_page']??15);
+        return $this->ok($result->toArray()+['overall_total'=>$overall]);
+    }
+    public function ticketSummary(): JsonResponse {
+        $q=Ticket::query();
+        if (Auth::user()->role==='reporter') $q->where('reporter_id',Auth::id());
+        $counts=(clone $q)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total','status');
+        return $this->ok(['total'=>$q->count(),'open'=>(int)($counts['open']??0),'in_progress'=>(int)($counts['in_progress']??0),'resolved'=>(int)($counts['resolved']??0),'closed'=>(int)($counts['closed']??0),'cancelled'=>(int)($counts['cancelled']??0)]);
     }
     public function createTicket(ApiRequest $request): JsonResponse {
-        $ticket=DB::transaction(function () use ($request) { $ticket=Ticket::create($request->validated()+['ticket_number'=>'INC-'.strtoupper((string)Str::ulid()),'reporter_id'=>Auth::id(),'status'=>'open']); $this->log($ticket,'created','Ticket created.',null,'open'); return $ticket; });
+        $ticket=DB::transaction(function () use ($request) { $number=DB::selectOne("SELECT nextval('incident_ticket_number_seq') AS number")->number; $ticket=Ticket::create($request->validated()+['ticket_number'=>'INC-'.now()->format('Ym').'-'.str_pad((string)$number,4,'0',STR_PAD_LEFT),'reporter_id'=>Auth::id(),'status'=>'open']); $this->log($ticket,'created','Ticket created.',null,'open'); return $ticket; });
         return $this->ok($ticket->load(['category','logs']),201);
     }
     public function ticket(Ticket $ticket): JsonResponse { if (!$this->canView($ticket)) return $this->fail('Forbidden.',403); return $this->ok($ticket->load(['category','reporter','assignee','resolution'])); }
     public function updateTicket(ApiRequest $request, Ticket $ticket): JsonResponse {
         if (Auth::user()->role==='reporter' ? $ticket->reporter_id!==Auth::id() || $ticket->status!=='open' : false) return $this->fail('Forbidden.',403);
-        if ($ticket->status==='closed') return $this->fail('Closed tickets cannot be edited.',409);
+        if (in_array($ticket->status,['closed','cancelled'],true)) return $this->fail('Ticket cannot be edited.',409);
         $ticket->update($request->validated()); return $this->ok($ticket->refresh());
     }
     public function assign(ApiRequest $request, Ticket $ticket): JsonResponse {
         if (!$this->staff()) return $this->fail('Forbidden.',403);
-        if ($ticket->status==='closed') return $this->fail('Closed tickets cannot be assigned.',409);
+        if (in_array($ticket->status,['closed','cancelled'],true)) return $this->fail('Ticket cannot be assigned.',409);
         $user=User::findOrFail($request->validated()['assigned_to']); if (!in_array($user->role,['admin','support'],true)) return $this->fail('Assignee must be staff.',422);
         DB::transaction(function () use ($ticket,$user) { $old=$ticket->assigned_to; $ticket->update(['assigned_to'=>$user->id]); $this->log($ticket,'assigned',"Assignment changed from ".($old??'none')." to {$user->id}."); });
         return $this->ok($ticket->refresh());
     }
     public function status(ApiRequest $request, Ticket $ticket): JsonResponse {
         if (!$this->staff()) return $this->fail('Forbidden.',403);
-        $d=$request->validated(); $next=['open'=>'in_progress','in_progress'=>'resolved','resolved'=>'closed'][$ticket->status]??null;
-        if ($next!==$d['status']) return $this->fail('Invalid status transition.',409);
-        if ($next==='resolved' && !$ticket->resolution()->exists()) return $this->fail('Resolution required.',409);
-        if ($next==='closed' && empty(trim($d['verification_notes']??''))) return $this->fail('Verification required.',422);
-        DB::transaction(function () use ($ticket,$next,$d) { $old=$ticket->status; $fields=['status'=>$next]; if ($next==='resolved') $fields['resolved_at']=now(); if ($next==='closed') { $fields['closed_at']=now(); $ticket->resolution()->update(['verification_notes'=>$d['verification_notes']]); } $ticket->update($fields); $this->log($ticket,'status_changed',$next==='closed'?$d['verification_notes']:"Status changed to {$next}.",$old,$next); });
+        $d=$request->validated();
+        $failure=DB::transaction(function () use ($ticket,$d) {
+            $ticket=Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            $next=['open'=>'in_progress','in_progress'=>'resolved','resolved'=>'closed'][$ticket->status]??null;
+            if ($next!==$d['status']) return ['Invalid status transition.',409];
+            if ($next==='resolved' && !$ticket->resolution()->exists()) return ['Resolution required.',409];
+            if ($next==='closed' && empty(trim($d['verification_notes']??''))) return ['Verification required.',422];
+            $old=$ticket->status; $fields=['status'=>$next]; if ($next==='resolved') $fields['resolved_at']=now(); if ($next==='closed') { $fields['closed_at']=now(); $ticket->resolution()->update(['verification_notes'=>$d['verification_notes']]); } $ticket->update($fields); $this->log($ticket,'status_changed',$next==='closed'?$d['verification_notes']:"Status changed to {$next}.",$old,$next);
+            return null;
+        });
+        if ($failure) return $this->fail(...$failure);
         return $this->ok($ticket->refresh()->load('resolution'));
     }
-    public function createLog(ApiRequest $request, Ticket $ticket): JsonResponse { if (!$this->staff()) return $this->fail('Forbidden.',403); $log=$ticket->logs()->create(['user_id'=>Auth::id(),'action'=>'investigation','notes'=>$request->validated()['notes']]); return $this->ok($log,201); }
+    public function cancel(ApiRequest $request, Ticket $ticket): JsonResponse {
+        if (Auth::user()->role!=='reporter' || $ticket->reporter_id!==Auth::id()) return $this->fail('Forbidden.',403);
+        $reason=trim($request->validated()['reason']);
+        if (mb_strlen($reason)<3) return $this->fail('Cancellation reason must be at least 3 characters.',422);
+        $failure=DB::transaction(function () use ($ticket,$reason) {
+            $ticket=Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            if ($ticket->reporter_id!==Auth::id()) return ['Forbidden.',403];
+            if (!in_array($ticket->status,['open','in_progress'],true)) return ['Ticket cannot be cancelled.',409];
+            $old=$ticket->status;
+            $ticket->update(['status'=>'cancelled']);
+            $this->log($ticket,'cancelled',$reason,$old,'cancelled');
+            return null;
+        });
+        if ($failure) return $this->fail(...$failure);
+        return $this->ok($ticket->refresh());
+    }
+    public function createLog(ApiRequest $request, Ticket $ticket): JsonResponse { if (!$this->staff()) return $this->fail('Forbidden.',403); if ($ticket->status==='cancelled') return $this->fail('Ticket is cancelled.',409); $log=$ticket->logs()->create(['user_id'=>Auth::id(),'action'=>'investigation','notes'=>$request->validated()['notes']]); return $this->ok($log,201); }
     public function logs(Ticket $ticket): JsonResponse { if (!$this->canView($ticket)) return $this->fail('Forbidden.',403); return $this->ok($ticket->logs()->with('user:id,name,role')->orderBy('created_at')->paginate(20)); }
     public function resolution(ApiRequest $request, Ticket $ticket): JsonResponse {
         if (!$this->staff()) return $this->fail('Forbidden.',403); if ($ticket->status!=='in_progress' || $ticket->resolution()->exists()) return $this->fail('Resolution cannot be recorded.',409);

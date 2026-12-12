@@ -29,4 +29,10 @@ class ReportAndSpaTest extends TestCase {
         $this->getJson('/api/reports?from=2000-01-01&to=2000-01-02')->assertOk()->assertJsonPath('data.summary.total',0);
         $this->getJson('/api/support-agents')->assertOk()->assertJsonCount(2,'data');
     }
+    public function test_cancelled_tickets_are_totalled_but_not_active_or_resolved(): void {
+        $reporter=$this->user('reporter'); $support=$this->user('support'); $category=Category::create(['name'=>'Cancellation report']);
+        $ticket=Ticket::create(['ticket_number'=>'TEST-CANCEL-REPORT','reporter_id'=>$reporter->id,'assigned_to'=>$support->id,'category_id'=>$category->id,'title'=>'Cancelled issue','description'=>'Test','priority'=>'critical','status'=>'cancelled']);
+        $this->actingAs($support)->getJson('/api/reports')->assertOk()->assertJsonPath('data.summary.total',1)->assertJsonPath('data.summary.cancelled',1)->assertJsonPath('data.summary.critical_unresolved',0)->assertJsonPath('data.summary.average_resolution_hours',null)->assertJsonPath('data.workload.0.active',0);
+        $this->assertSame('cancelled',$ticket->refresh()->status);
+    }
 }
