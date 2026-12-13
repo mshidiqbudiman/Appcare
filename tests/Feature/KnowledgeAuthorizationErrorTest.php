@@ -16,6 +16,43 @@ class KnowledgeAuthorizationErrorTest extends TestCase {
         $category=Category::create(['name'=>'Knowledge test '.uniqid()]);
         return Ticket::create(['ticket_number'=>'TEST-'.uniqid(),'reporter_id'=>$owner->id,'category_id'=>$category->id,'title'=>'Test issue','description'=>'Test','priority'=>'medium','status'=>'open']);
     }
+    public function test_knowledge_search_matches_title_problem_and_solution_and_can_be_empty(): void {
+        $support=$this->user('support');
+        $this->actingAs($support);
+        KnowledgeArticle::create(['title'=>'Needle title','problem'=>'Unrelated problem','solution'=>'Unrelated solution','created_by'=>$support->id]);
+        KnowledgeArticle::create(['title'=>'Unrelated title','problem'=>'Needle problem','solution'=>'Unrelated solution','created_by'=>$support->id]);
+        KnowledgeArticle::create(['title'=>'Another title','problem'=>'Another problem','solution'=>'Needle solution','created_by'=>$support->id]);
+
+        $this->getJson('/api/knowledge-articles?search=NEEDLE')->assertOk()->assertJsonPath('data.total',3);
+        $this->getJson('/api/knowledge-articles?search=missing')->assertOk()->assertJsonPath('data.total',0)->assertJsonCount(0,'data.data');
+    }
+    public function test_knowledge_category_filter_combines_with_search_and_keeps_legacy_articles(): void {
+        $support=$this->user('support');
+        $network=Category::create(['name'=>'Network '.uniqid()]);
+        $hardware=Category::create(['name'=>'Hardware '.uniqid()]);
+        $matching=KnowledgeArticle::create(['category_id'=>$network->id,'title'=>'VPN problem','problem'=>'Connection drops','solution'=>'Reconnect VPN','created_by'=>$support->id]);
+        KnowledgeArticle::create(['category_id'=>$network->id,'title'=>'Network printer','problem'=>'Printer offline','solution'=>'Restart printer','created_by'=>$support->id]);
+        KnowledgeArticle::create(['category_id'=>$hardware->id,'title'=>'VPN hardware','problem'=>'Device failure','solution'=>'Replace device','created_by'=>$support->id]);
+        $legacy=KnowledgeArticle::create(['title'=>'Legacy article','problem'=>'Old issue','solution'=>'Old solution','created_by'=>$support->id]);
+        $this->actingAs($support);
+
+        $all=$this->getJson('/api/knowledge-articles')->assertOk()->assertJsonPath('data.total',4)->json('data.data');
+        $this->assertNull(collect($all)->firstWhere('id',$legacy->id)['category']);
+        $this->assertSame($network->name,collect($all)->firstWhere('id',$matching->id)['category']['name']);
+        $filtered=$this->getJson('/api/knowledge-articles?category_id='.$network->id.'&search=VPN')->assertOk()->assertJsonPath('data.total',1)->json('data.data');
+        $this->assertSame($matching->id,$filtered[0]['id']);
+        $this->getJson('/api/knowledge-articles?category_id='.$network->id.'&search=missing')->assertOk()->assertJsonPath('data.total',0);
+        $this->getJson('/api/knowledge-articles?category_id=999999')->assertUnprocessable();
+    }
+    public function test_staff_can_create_categorized_article_and_uncategorized_article(): void {
+        $support=$this->user('support');
+        $category=Category::create(['name'=>'Application '.uniqid()]);
+        $payload=['title'=>'New article','problem'=>'Problem','solution'=>'Solution'];
+        $this->actingAs($support)->postJson('/api/knowledge-articles',$payload+['category_id'=>$category->id])
+            ->assertCreated()->assertJsonPath('data.category_id',$category->id);
+        $this->postJson('/api/knowledge-articles',$payload)->assertCreated()->assertJsonPath('data.category_id',null);
+        $this->postJson('/api/knowledge-articles',$payload+['category_id'=>999999])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+    }
     public function test_knowledge_article_hides_foreign_link_but_preserves_authorized_links(): void {
         $reporter=$this->user('reporter');$other=$this->user('reporter');$support=$this->user('support');$admin=$this->user('admin');
         $foreign=$this->ticket($other);$mine=$this->ticket($reporter);

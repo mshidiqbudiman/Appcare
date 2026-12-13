@@ -31,7 +31,9 @@ class ApiController extends Controller {
         $overall=(clone $q)->count();
         foreach (['status','priority','category_id'] as $key) if (isset($d[$key])) $q->where($key,$d[$key]);
         if (isset($d['search'])) { $term='%'.addcslashes($d['search'],'%_\\').'%'; $q->where(fn($query)=>$query->where('title','ilike',$term)->orWhere('ticket_number','ilike',$term)); }
-        $result=$q->orderByDesc('created_at')->orderByDesc('id')->paginate($d['per_page']??15);
+        $result=($d['sort']??'newest')==='oldest'
+            ? $q->orderBy('created_at')->orderBy('id')->paginate($d['per_page']??15)
+            : $q->orderByDesc('created_at')->orderByDesc('id')->paginate($d['per_page']??15);
         return $this->ok($result->toArray()+['overall_total'=>$overall]);
     }
     public function ticketSummary(): JsonResponse {
@@ -116,10 +118,17 @@ class ApiController extends Controller {
     public function createCategory(ApiRequest $request): JsonResponse { if (!Auth::user()->hasRole('admin')) return $this->fail('Forbidden.',403); return $this->ok(Category::create($request->validated()),201); }
     public function updateCategory(ApiRequest $request, Category $category): JsonResponse { if (!Auth::user()->hasRole('admin')) return $this->fail('Forbidden.',403); $category->update($request->validated()); return $this->ok($category->refresh()); }
     public function articles(Request $request): JsonResponse {
-        $d=$request->validate(['search'=>'sometimes|string|max:100','page'=>'sometimes|integer|min:1']);
-        $q=KnowledgeArticle::query();
-        if (!empty($d['search'])) { $term='%'.addcslashes($d['search'],'%_\\').'%'; $q->where(fn($query)=>$query->where('title','ilike',$term)->orWhere('problem','ilike',$term)->orWhere('solution','ilike',$term)); }
-        $result=$q->latest()->paginate(15);
+        $d=$request->validate(['search'=>'sometimes|string|max:100','category_id'=>'sometimes|integer|exists:categories,id','page'=>'sometimes|integer|min:1','sort'=>'sometimes|in:newest,oldest,title_asc,title_desc']);
+        $q=KnowledgeArticle::with('category:id,name');
+        if (!empty($d['search'])) { $term='%'.addcslashes($d['search'],'%_\\').'%'; $q->where(fn($query)=>$query->where('title','ilike',$term)->orWhere('problem','ilike',$term)->orWhere('checks','ilike',$term)->orWhere('solution','ilike',$term)); }
+        if (isset($d['category_id'])) $q->where('category_id',$d['category_id']);
+        $sort=$d['sort']??'newest';
+        $result=match ($sort) {
+            'oldest'=>$q->orderBy('created_at')->orderBy('id')->paginate(15),
+            'title_asc'=>$q->orderBy('title')->orderBy('id')->paginate(15),
+            'title_desc'=>$q->orderByDesc('title')->orderBy('id')->paginate(15),
+            default=>$q->orderByDesc('created_at')->orderByDesc('id')->paginate(15),
+        };
         $ticketIds=$result->getCollection()->pluck('ticket_id')->filter()->unique();
         $visible=Ticket::visibleTo($request->user())->whereIn('id',$ticketIds)->pluck('id')->flip();
         $result->through(function ($article) use ($visible) {
@@ -132,4 +141,9 @@ class ApiController extends Controller {
         return $this->ok($result);
     }
     public function createArticle(ApiRequest $request): JsonResponse { if (!$this->staff()) return $this->fail('Forbidden.',403); $d=$request->validated(); if (!empty($d['ticket_id']) && Auth::user()->hasRole('support') && !Auth::user()->hasRole('admin') && Ticket::find($d['ticket_id'])->status==='open') return $this->fail('Ticket has no investigation.',422); return $this->ok(KnowledgeArticle::create($d+['created_by'=>Auth::id()]),201); }
+    public function deleteArticle(KnowledgeArticle $article): JsonResponse {
+        if (!$this->staff()) return $this->fail('Forbidden.',403);
+        $article->delete();
+        return $this->ok(['message'=>'Article deleted.']);
+    }
 }

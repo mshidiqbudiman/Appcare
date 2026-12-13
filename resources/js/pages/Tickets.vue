@@ -14,7 +14,10 @@ const loading = ref(false);
 const listError = ref("");
 const notice = ref("");
 const page = ref(1);
+const sort = ref("newest");
+const perPage = ref(15);
 const statuses = ["open", "in_progress", "resolved", "closed", "cancelled"];
+const priorities = ["low", "medium", "high", "critical"];
 const filters = reactive({
     search: "",
     status: statuses.includes(route.query.status) ? route.query.status : "",
@@ -32,7 +35,7 @@ const form = reactive({
     title: "",
     description: "",
     category_id: "",
-    priority: "medium",
+    priority: "",
 });
 const validation = useFormValidation();
 const formError = ref("");
@@ -47,7 +50,11 @@ async function load() {
     const current = ++requestId;
     loading.value = true;
     listError.value = "";
-    const params = { page: page.value };
+    const params = {
+        page: page.value,
+        sort: sort.value,
+        per_page: perPage.value,
+    };
 
     for (const [key, value] of Object.entries(filters)) {
         if (
@@ -94,14 +101,30 @@ async function loadCategories() {
 }
 
 onMounted(() => {
-    loadCategories();
+    if (route.query.new === "1") open();
+    else loadCategories();
     load();
 });
 
-watch(filters, () => {
-    page.value = 1;
+watch(
+    () => [
+        filters.search,
+        filters.status,
+        filters.priority,
+        filters.category_id,
+        sort.value,
+        perPage.value,
+    ],
+    () => {
+        page.value = 1;
+        load();
+    },
+);
+
+function changePage(nextPage) {
+    page.value = nextPage;
     load();
-});
+}
 
 watch(
     () => route.query.status,
@@ -114,6 +137,14 @@ watch(
 function open() {
     validation.reset();
     formError.value = "";
+    Object.assign(form, {
+        title: "",
+        description: route.query.related_ticket
+            ? `Terkait tiket ${String(route.query.related_ticket)}`
+            : "",
+        category_id: "",
+        priority: "",
+    });
     modal.value = true;
     loadCategories();
 }
@@ -124,8 +155,8 @@ function close() {
     formError.value = "";
 }
 
-function selectCategory(event) {
-    form.category_id = event.target.value;
+function updateFormValidation(event) {
+    if (event.type === "input" && event.target.tagName === "SELECT") return;
     validation.interact(event);
     formError.value = "";
 }
@@ -153,7 +184,7 @@ async function create(event) {
             title: "",
             description: "",
             category_id: "",
-            priority: "medium",
+            priority: "",
         });
         notice.value = "Ticket created.";
         page.value = 1;
@@ -262,12 +293,7 @@ async function cancelTicket() {
                 <select v-model="filters.priority" class="input">
                     <option value="">All priorities</option>
                     <option
-                        v-for="priority in [
-                            'low',
-                            'medium',
-                            'high',
-                            'critical',
-                        ]"
+                        v-for="priority in priorities"
                         :key="priority"
                         :value="priority"
                     >
@@ -295,20 +321,47 @@ async function cancelTicket() {
             {{ listError }}
         </p>
         <template v-else-if="tickets">
-            <p class="tickets-count">
-                Showing {{ tickets.from ?? 0 }}–{{ tickets.to ?? 0 }} of
-                {{ tickets.total }} tickets
-                <span v-if="Object.values(filters).some(Boolean)">
-                    ({{ tickets.total }} filtered from
-                    {{ tickets.overall_total }} total)</span
-                >
-            </p>
+            <div class="tickets-toolbar">
+                <p class="tickets-count">
+                    Showing {{ tickets.from ?? 0 }}–{{ tickets.to ?? 0 }} of
+                    {{ tickets.total }} tickets
+                    <span v-if="Object.values(filters).some(Boolean)">
+                        ({{ tickets.total }} filtered from
+                        {{ tickets.overall_total }} total)</span
+                    >
+                </p>
+                <div class="tickets-toolbar-controls">
+                    <label>
+                        <span>Sort</span>
+                        <select v-model="sort" class="input">
+                            <option value="newest">Terbaru</option>
+                            <option value="oldest">Terlama</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Per page</span>
+                        <select v-model.number="perPage" class="input">
+                            <option :value="10">10</option>
+                            <option :value="15">15</option>
+                            <option :value="25">25</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
             <div v-if="!tickets.data.length" class="card tickets-empty">
                 No tickets found.
             </div>
             <template v-else>
                 <div class="table-wrap tickets-table-wrap">
                     <table class="data-table tickets-table">
+                        <colgroup>
+                            <col class="tickets-column-number" />
+                            <col class="tickets-column-date" />
+                            <col class="tickets-column-title" />
+                            <col class="tickets-column-priority" />
+                            <col class="tickets-column-status" />
+                            <col class="tickets-column-action" />
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th scope="col">Ticket</th>
@@ -333,9 +386,7 @@ async function cancelTicket() {
                                         class="tickets-date"
                                         :datetime="ticket.created_at"
                                     >
-                                        {{
-                                            formatDateTime(ticket.created_at)
-                                        }}
+                                        {{ formatDateTime(ticket.created_at) }}
                                         WIB
                                     </time>
                                 </td>
@@ -413,14 +464,13 @@ async function cancelTicket() {
                     </article>
                 </div>
             </template>
-            <Pagination
-                :page="tickets.current_page"
-                :last="tickets.last_page"
-                @change="
-                    page = $event;
-                    load();
-                "
-            />
+            <div v-if="tickets.last_page > 1" class="tickets-pagination">
+                <Pagination
+                    :page="tickets.current_page"
+                    :last="tickets.last_page"
+                    @change="changePage"
+                />
+            </div>
         </template>
 
         <Modal v-if="modal" title="Create ticket" @close="close">
@@ -428,14 +478,8 @@ async function cancelTicket() {
                 class="space-y-4"
                 novalidate
                 @submit.prevent="create"
-                @input="
-                    validation.interact($event);
-                    formError = '';
-                "
-                @change="
-                    validation.interact($event);
-                    formError = '';
-                "
+                @input="updateFormValidation"
+                @change="updateFormValidation"
             >
                 <label>
                     <span class="label">Title</span>
@@ -455,13 +499,11 @@ async function cancelTicket() {
                 <label>
                     <span class="label">Category</span>
                     <select
-                        :value="form.category_id"
+                        v-model="form.category_id"
                         name="category_id"
                         class="input"
                         required
                         :disabled="categoriesLoading || !categories.length"
-                        @input="selectCategory"
-                        @change="selectCategory"
                     >
                         <option value="">
                             {{
@@ -507,13 +549,9 @@ async function cancelTicket() {
                         class="input"
                         required
                     >
+                        <option value="" disabled>Select priority</option>
                         <option
-                            v-for="priority in [
-                                'low',
-                                'medium',
-                                'high',
-                                'critical',
-                            ]"
+                            v-for="priority in priorities"
                             :key="priority"
                             :value="priority"
                         >
@@ -553,9 +591,11 @@ async function cancelTicket() {
                 >
                     {{ formError }}
                 </p>
-                <button class="btn-primary" :disabled="saving">
-                    {{ saving ? "Creating…" : "Create ticket" }}
-                </button>
+                <div class="flex justify-end">
+                    <button class="btn-primary" :disabled="saving">
+                        {{ saving ? "Creating…" : "Create ticket" }}
+                    </button>
+                </div>
             </form>
         </Modal>
 
@@ -617,10 +657,40 @@ async function cancelTicket() {
     margin-bottom: 1.5rem;
 }
 
+.tickets-toolbar {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    margin-bottom: 0.875rem;
+}
+
 .tickets-count {
-    margin-bottom: 0.75rem;
+    margin: 0;
     color: #475569;
     font-size: 0.875rem;
+}
+
+.tickets-toolbar-controls {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.tickets-toolbar-controls label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #475569;
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.tickets-toolbar-controls select {
+    width: auto;
+    min-width: 6.5rem;
 }
 
 .tickets-empty {
@@ -633,7 +703,35 @@ async function cancelTicket() {
 }
 
 .tickets-table {
-    min-width: 760px;
+    width: 100%;
+    min-width: 960px;
+    table-layout: fixed;
+}
+
+.tickets-column-number {
+    width: 18%;
+}
+.tickets-column-date {
+    width: 17%;
+}
+.tickets-column-title {
+    width: 26%;
+}
+.tickets-column-priority {
+    width: 11%;
+}
+.tickets-column-status {
+    width: 13%;
+}
+.tickets-column-action {
+    width: 15%;
+}
+
+.tickets-pagination {
+    display: flex;
+    justify-content: center;
+    margin-top: 1rem;
+    padding-bottom: 1.5rem;
 }
 
 .tickets-table tbody tr {
@@ -697,6 +795,14 @@ async function cancelTicket() {
 }
 
 @media (max-width: 767px) {
+    .tickets-toolbar {
+        align-items: stretch;
+    }
+
+    .tickets-toolbar-controls {
+        width: 100%;
+    }
+
     .tickets-filters {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -742,6 +848,15 @@ async function cancelTicket() {
 }
 
 @media (max-width: 479px) {
+    .tickets-toolbar-controls label {
+        flex: 1 1 8rem;
+    }
+
+    .tickets-toolbar-controls select {
+        flex: 1;
+        min-width: 0;
+    }
+
     .tickets-header {
         align-items: stretch;
     }

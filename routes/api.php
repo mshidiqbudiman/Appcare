@@ -27,6 +27,7 @@ Route::middleware(['auth:sanctum',EnsureActiveUser::class])->group(function () {
     Route::patch('/categories/{category}', [ApiController::class,'updateCategory'])->name('categories.update');
     Route::get('/knowledge-articles', [ApiController::class,'articles']);
     Route::post('/knowledge-articles', [ApiController::class,'createArticle'])->name('articles.store');
+    Route::delete('/knowledge-articles/{article}', [ApiController::class,'deleteArticle'])->name('articles.destroy');
     Route::get('/reports', [ReportController::class,'index']);
     Route::get('/support-agents', [ApiController::class,'supportAgents']);
     Route::get('/users', [UserController::class,'index']);

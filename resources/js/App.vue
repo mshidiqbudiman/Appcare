@@ -7,7 +7,7 @@ const mobileMenuOpen = ref(false);
 const links = [
     { to: "/", label: "Dashboard" },
     { to: "/tickets", label: "Tickets" },
-    { to: "/knowledge", label: "Knowledge Base" },
+    { to: "/knowledge", label: "Known Issues & Fixes" },
     { to: "/reports", label: "Reports", staff: true },
     { to: "/categories", label: "Categories", admin: true },
     { to: "/users", label: "User Management", admin: true },

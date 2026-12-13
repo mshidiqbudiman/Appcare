@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+    <body>
+        <div id="app"></div>
+        <pre id="result">running</pre>
+        <script type="module">
+            import { nextTick } from "vue";
+            import { api, auth } from "/resources/js/state.js";
+
+            const responses = [];
+            api.get = async (url) => ({
+                data: {
+                    data:
+                        url === "/api/categories"
+                            ? [{ id: 1, name: "Application Error" }]
+                            : {
+                                  data: [],
+                                  total: 0,
+                                  current_page: 1,
+                                  last_page: 1,
+                              },
+                },
+            });
+            api.post = async (url, payload) => {
+                responses.push({ url, payload });
+                return { data: { data: {} } };
+            };
+            auth.user = { id: 1, roles: ["support"] };
+            auth.ready = true;
+            const { router } = await import("/resources/js/app.js");
+            await router.isReady();
+            await router.push("/tickets");
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            await nextTick();
+            document.querySelector(".tickets-create").click();
+            await nextTick();
+            const select = document.querySelector('select[name="priority"]');
+            const checks = {
+                initial: select.value,
+                placeholder: select.selectedOptions[0]?.textContent.trim(),
+                required: !select.checkValidity(),
+            };
+            select.value = "low";
+            select.dispatchEvent(new Event("input", { bubbles: true }));
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            await nextTick();
+            checks.low = select.value;
+            select.value = "high";
+            select.dispatchEvent(new Event("input", { bubbles: true }));
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            await nextTick();
+            checks.high = select.value;
+            document.querySelector('[aria-label="Close"]').click();
+            await nextTick();
+            document.querySelector(".tickets-create").click();
+            await nextTick();
+            checks.reopenedAfterClose = document.querySelector(
+                'select[name="priority"]',
+            ).value;
+            const reopenedSelect = document.querySelector(
+                'select[name="priority"]',
+            );
+            reopenedSelect.value = "high";
+            reopenedSelect.dispatchEvent(new Event("input", { bubbles: true }));
+            reopenedSelect.dispatchEvent(
+                new Event("change", { bubbles: true }),
+            );
+            await nextTick();
+            document.querySelector('input[name="title"]').value =
+                "Browser test";
+            document
+                .querySelector('input[name="title"]')
+                .dispatchEvent(new Event("input", { bubbles: true }));
+            document.querySelector('textarea[name="description"]').value =
+                "Browser description";
+            document
+                .querySelector('textarea[name="description"]')
+                .dispatchEvent(new Event("input", { bubbles: true }));
+            const category = document.querySelector(
+                'select[name="category_id"]',
+            );
+            category.value = "1";
+            category.dispatchEvent(new Event("change", { bubbles: true }));
+            await nextTick();
+            document
+                .querySelector("form.space-y-4")
+                .dispatchEvent(
+                    new Event("submit", { bubbles: true, cancelable: true }),
+                );
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            checks.submitted = responses[0]?.payload.priority;
+            document.querySelector(".tickets-create").click();
+            await nextTick();
+            checks.reopenedAfterSubmit = document.querySelector(
+                'select[name="priority"]',
+            ).value;
+            const passed =
+                checks.initial === "" &&
+                checks.placeholder === "Select priority" &&
+                checks.required &&
+                checks.low === "low" &&
+                checks.high === "high" &&
+                checks.reopenedAfterClose === "" &&
+                checks.submitted === "high" &&
+                checks.reopenedAfterSubmit === "";
+            document.querySelector("#result").textContent =
+                `${passed ? "PASS" : "FAIL"} ${JSON.stringify(checks)}`;
+        </script>
+    </body>
+</html>

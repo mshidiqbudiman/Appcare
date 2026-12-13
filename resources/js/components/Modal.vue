@@ -1,6 +1,18 @@
 <script setup>
-defineProps({ title: String });
+import { onMounted, onUnmounted } from "vue";
+
+const props = defineProps({ title: String, scrollable: Boolean });
 defineEmits(["close"]);
+
+let previousBodyOverflow;
+onMounted(() => {
+    if (!props.scrollable) return;
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+});
+onUnmounted(() => {
+    if (props.scrollable) document.body.style.overflow = previousBodyOverflow;
+});
 </script>
 <template>
     <div
@@ -8,12 +20,24 @@ defineEmits(["close"]);
         @click.self="$emit('close')"
     >
         <div
-            class="w-full max-w-xl rounded-xl bg-white p-6 shadow-xl"
+            class="w-full max-w-xl rounded-xl bg-white shadow-xl"
+            :class="
+                scrollable
+                    ? 'flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden'
+                    : 'p-6'
+            "
             role="dialog"
             aria-modal="true"
             :aria-label="title"
         >
-            <div class="mb-5 flex justify-between">
+            <div
+                class="flex justify-between"
+                :class="
+                    scrollable
+                        ? 'shrink-0 border-b border-slate-200 p-5'
+                        : 'mb-5'
+                "
+            >
                 <h2 class="text-xl font-semibold">{{ title }}</h2>
                 <button
                     aria-label="Close"
@@ -23,7 +47,13 @@ defineEmits(["close"]);
                     ×
                 </button>
             </div>
-            <slot />
+            <div
+                v-if="scrollable"
+                class="min-h-0 overflow-y-auto overscroll-contain p-5"
+            >
+                <slot />
+            </div>
+            <slot v-else />
         </div>
     </div>
 </template>

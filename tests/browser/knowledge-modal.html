@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+    <body>
+        <div id="app"></div>
+        <pre id="result">running</pre>
+        <script type="module">
+            import "/resources/css/app.css";
+            import { nextTick } from "vue";
+            import { api, auth } from "/resources/js/state.js";
+
+            const posts = [];
+            api.get = async (url) => ({
+                data: {
+                    data:
+                        url === "/api/categories"
+                            ? [
+                                  { id: 1, name: "Application Error" },
+                                  { id: 2, name: "Authentication" },
+                              ]
+                            : {
+                                  data: [],
+                                  total: 0,
+                                  current_page: 1,
+                                  last_page: 1,
+                              },
+                },
+            });
+            api.post = async (url, payload) => {
+                posts.push({ url, payload });
+                return { data: { data: {} } };
+            };
+            auth.user = { id: 1, roles: ["support"] };
+            auth.ready = true;
+            const { router } = await import("/resources/js/app.js");
+            await router.isReady();
+            await router.push("/knowledge");
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            await nextTick();
+
+            document.querySelector(".knowledge-create-button").click();
+            await nextTick();
+            const dialog = document.querySelector('[aria-modal="true"]');
+            const header = dialog.firstElementChild;
+            const scrollArea = dialog.querySelector(".overflow-y-auto");
+            const submit = dialog.querySelector(
+                'button[type="submit"], button.btn-primary',
+            );
+            const checks = {
+                title: dialog.getAttribute("aria-label"),
+                button: submit.textContent.trim(),
+                gapTop: Math.round(dialog.getBoundingClientRect().top),
+                gapBottom: Math.round(
+                    window.innerHeight - dialog.getBoundingClientRect().bottom,
+                ),
+                scrollable: scrollArea.scrollHeight > scrollArea.clientHeight,
+                bodyLocked: document.body.style.overflow === "hidden",
+            };
+            const category = dialog.querySelector('select[name="category_id"]');
+            checks.initialCategory = category.value;
+            async function chooseCategory(select, value) {
+                select.value = value;
+                select.dispatchEvent(new Event("input", { bubbles: true }));
+                await nextTick();
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+                await nextTick();
+                return select.value;
+            }
+            checks.firstCategory = await chooseCategory(category, "1");
+            checks.secondCategory = await chooseCategory(category, "2");
+            const headerTop = header.getBoundingClientRect().top;
+            scrollArea.scrollTop = scrollArea.scrollHeight;
+            await nextTick();
+            checks.headerFixed =
+                header.getBoundingClientRect().top === headerTop;
+            checks.submitVisible =
+                submit.getBoundingClientRect().bottom <=
+                dialog.getBoundingClientRect().bottom;
+            const titleInput = dialog.querySelector('input[name="title"]');
+            titleInput.focus();
+            checks.focus = document.activeElement === titleInput;
+            dialog.querySelector('[aria-label="Close"]').click();
+            await nextTick();
+            checks.closed =
+                !document.querySelector('[aria-modal="true"]') &&
+                document.body.style.overflow === "";
+
+            document.querySelector(".knowledge-create-button").click();
+            await nextTick();
+            const form = document.querySelector('[aria-modal="true"] form');
+            const reopenedCategory = form.querySelector('select[name="category_id"]');
+            checks.reopenedCategory = reopenedCategory.value;
+            await chooseCategory(reopenedCategory, "1");
+            for (const [name, value] of [
+                ["title", "Browser issue"],
+                ["problem", "Problem"],
+                ["solution", "Solution"],
+            ]) {
+                const field = form.querySelector(`[name="${name}"]`);
+                field.value = value;
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            await nextTick();
+            form.dispatchEvent(
+                new Event("submit", { bubbles: true, cancelable: true }),
+            );
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            checks.submitted =
+                posts[0]?.url === "/api/knowledge-articles" &&
+                posts[0]?.payload.title === "Browser issue" &&
+                posts[0]?.payload.category_id === 1;
+
+            const passed =
+                checks.title === "Add Known Issue" &&
+                checks.button === "Add Issue" &&
+                checks.gapTop >= 16 &&
+                checks.gapBottom >= 16 &&
+                checks.scrollable &&
+                checks.bodyLocked &&
+                checks.headerFixed &&
+                checks.submitVisible &&
+                checks.focus &&
+                checks.closed &&
+                checks.initialCategory === "" &&
+                checks.firstCategory === "1" &&
+                checks.secondCategory === "2" &&
+                checks.reopenedCategory === "" &&
+                checks.submitted;
+            document.querySelector("#result").textContent =
+                `${passed ? "PASS" : "FAIL"} ${JSON.stringify(checks)}`;
+        </script>
+    </body>
+</html>
