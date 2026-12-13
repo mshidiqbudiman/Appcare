@@ -32,5 +32,6 @@ Route::middleware(['auth:sanctum',EnsureActiveUser::class])->group(function () {
     Route::get('/users', [UserController::class,'index']);
     Route::post('/users', [UserController::class,'store']);
     Route::patch('/users/{user}', [UserController::class,'update']);
+    Route::post('/users/{user}/roles', [UserController::class,'addRole']);
     Route::patch('/users/{user}/status', [UserController::class,'status']);
 });

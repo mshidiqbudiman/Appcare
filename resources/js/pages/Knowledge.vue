@@ -5,7 +5,7 @@ import { useFormValidation } from '../validation';
 import Modal from '../components/Modal.vue';
 import Pagination from '../components/Pagination.vue';
 const articles=ref(null),page=ref(1),search=ref(''),selected=ref(null),modal=ref(false),error=ref(''),formError=ref(''),notice=ref(''),busy=ref(false);
-const form=reactive({title:'',problem:'',solution:'',ticket_id:null}),staff=computed(()=>auth.user?.role!=='reporter'),visible=computed(()=>(articles.value?.data||[]));
+const form=reactive({title:'',problem:'',solution:'',ticket_id:null}),staff=computed(()=>auth.user?.roles?.some(role=>['admin','support'].includes(role))),visible=computed(()=>(articles.value?.data||[]));
 const validation=useFormValidation();
 let requestId=0;
 const ticketQuery=ref(''),ticketResults=ref([]),ticketLoading=ref(false),ticketError=ref(''),selectedTicket=ref(null),activeIndex=ref(-1),ticketInput=ref(null);

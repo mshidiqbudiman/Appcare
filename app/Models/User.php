@@ -56,4 +56,7 @@ class User extends Authenticatable
     public function ticketLogs() { return $this->hasMany(TicketLog::class); }
     public function resolutions() { return $this->hasMany(Resolution::class, 'resolved_by'); }
     public function knowledgeArticles() { return $this->hasMany(KnowledgeArticle::class, 'created_by'); }
+    public function roles() { return $this->belongsToMany(Role::class); }
+    public function hasRole(string $role): bool { return $this->role === $role || $this->roles()->where('name', $role)->exists(); }
+    public function roleNames(): array { return $this->roles()->pluck('name')->push($this->role)->unique()->values()->all(); }
 }

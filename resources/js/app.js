@@ -23,8 +23,8 @@ router.beforeEach(async to => {
   if (!auth.ready) { try { auth.user = (await api.get('/api/user')).data.data; } catch { auth.user = null; } auth.ready = true; }
   if (!to.meta.public && !auth.user) return '/login';
   if (to.meta.public && auth.user) return '/';
-  if (to.meta.admin && auth.user?.role !== 'admin') return '/';
-  if (to.meta.staff && auth.user?.role === 'reporter') return '/tickets';
+  if (to.meta.admin && !auth.user?.roles?.includes('admin')) return '/';
+  if (to.meta.staff && !auth.user?.roles?.some(role => ['admin','support'].includes(role))) return '/tickets';
 });
 api.interceptors.response.use(response => response, error => { if (auth.ready && error.config?.url !== '/spa/login' && (error.response?.status === 401 || (error.response?.status === 403 && error.response?.data?.message === 'Account is inactive.')) && !router.currentRoute.value.meta.public) { auth.user = null; router.push('/login'); } return Promise.reject(error); });
 const application = createApp(App).use(router);

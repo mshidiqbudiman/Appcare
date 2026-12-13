@@ -5,8 +5,8 @@
   <div style="max-width:480px;margin:0 auto;padding:32px;background:#fff;border-radius:12px">
     <div style="font-size:24px;font-weight:700">AppCare</div>
     <h1 style="margin:28px 0 12px;font-size:22px">Password Reset Verification Code</h1>
-    <p style="line-height:1.5">Use the verification code below to reset your AppCare password.</p>
-    <p style="margin:28px 0;font-size:36px;font-weight:700;letter-spacing:4px;user-select:all">{{ $code }}</p>
+    <p style="line-height:1.5">Your verification code for AppCare is:</p>
+    <p style="margin:28px 0;font-size:36px;font-weight:700;letter-spacing:0;user-select:all">{{ $code }}</p>
     <p style="line-height:1.5">This code will expire in 5 minutes.</p>
     <p style="line-height:1.5">If you didn't request a password reset, you can safely ignore this email.</p>
   </div>

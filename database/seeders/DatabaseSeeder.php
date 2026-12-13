@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
         $users=[];
         foreach (['admin'=>1,'support'=>2,'reporter'=>3] as $role=>$count) for ($i=1;$i<=$count;$i++) {
             $users[$role][]=User::updateOrCreate(['email'=>"{$role}{$i}@example.test"],['name'=>ucfirst($role)." {$i}",'role'=>$role,'password'=>Hash::make($password)]);
+            $users[$role][array_key_last($users[$role])]->roles()->syncWithoutDetaching(\App\Models\Role::where('name',$role)->value('id'));
         }
         $categories=[];
         foreach (['Database Connection','API Integration','Authentication','Data Synchronization','Application Performance','Application Error'] as $name) $categories[]=Category::firstOrCreate(['name'=>$name],['description'=>"Fictional {$name} incidents."]);

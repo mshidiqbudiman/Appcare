@@ -12,8 +12,8 @@ class ReportAndSpaTest extends TestCase {
     private function user(string $role): User { return User::create(['name'=>ucfirst($role),'email'=>uniqid().'@example.test','password'=>Hash::make('test-only-password'),'role'=>$role]); }
     public function test_spa_login_rejects_wrong_password_and_unknown_email(): void {
         $user=$this->user('support');
-        $this->postJson('/spa/login',['email'=>$user->email,'password'=>'incorrect-test-value'])->assertUnauthorized()->assertJsonPath('message','Invalid credentials.');
-        $this->postJson('/spa/login',['email'=>'unknown@example.test','password'=>'incorrect-test-value'])->assertUnauthorized()->assertJsonPath('message','Invalid credentials.');
+        $this->postJson('/spa/login',['email'=>$user->email,'password'=>'incorrect-test-value'])->assertUnauthorized()->assertJsonPath('message','Incorrect email or password.');
+        $this->postJson('/spa/login',['email'=>'unknown@example.test','password'=>'incorrect-test-value'])->assertUnauthorized()->assertJsonPath('message','Incorrect email or password.');
         $this->getJson('/api/user')->assertUnauthorized()->assertJsonPath('message','Please sign in to continue.');
     }
     public function test_spa_session_login_preserves_token_api(): void {

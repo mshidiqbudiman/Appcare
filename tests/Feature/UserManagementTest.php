@@ -10,6 +10,26 @@ class UserManagementTest extends TestCase {
     use RefreshDatabase;
     protected function setUp(): void { parent::setUp(); if (config('database.default')!=='pgsql' || config('database.connections.pgsql.database')!=='appcare_test') $this->fail('Tests require appcare_test.'); }
     private function user(string $role): User { return User::factory()->create(['role'=>$role])->refresh(); }
+    public function test_admin_adds_support_to_existing_reporter_without_duplicate_account_or_role(): void {
+        $admin=$this->user('admin'); $reporter=$this->user('reporter'); $support=$this->user('support');
+        $password='existing-password'; $reporter->update(['password'=>\Illuminate\Support\Facades\Hash::make($password)]);
+        $this->actingAs($reporter)->postJson("/api/users/{$reporter->id}/roles",['role'=>'support'])->assertForbidden();
+        $this->actingAs($support)->postJson("/api/users/{$reporter->id}/roles",['role'=>'support'])->assertForbidden();
+        $this->actingAs($admin)->postJson("/api/users/{$reporter->id}/roles",['role'=>'support'])->assertOk()->assertJsonPath('data.roles.0','support')->assertJsonPath('data.roles.1','reporter');
+        $this->postJson("/api/users/{$reporter->id}/roles",['role'=>'support'])->assertOk();
+        $this->assertSame(1,$reporter->roles()->where('name','support')->count());
+        $this->assertSame(1,User::where('email',$reporter->email)->count());
+        $this->getJson('/api/users?search='.$reporter->email)->assertOk()->assertJsonCount(1,'data.users.data');
+        $this->getJson('/api/users?role=support&search='.$reporter->email)->assertOk()->assertJsonCount(1,'data.users.data');
+        $this->postJson('/api/users',['name'=>'Duplicate','email'=>$reporter->email,'role'=>'support','password'=>'password123','password_confirmation'=>'password123'])->assertUnprocessable()->assertJsonValidationErrors('email');
+        \Illuminate\Support\Facades\Auth::forgetGuards();
+        $this->postJson('/spa/login',['email'=>$reporter->email,'password'=>$password])->assertOk()->assertJsonPath('data.id',$reporter->id);
+        $this->getJson('/api/reports')->assertOk();
+        $this->getJson('/api/support-agents')->assertOk()->assertJsonFragment(['id'=>$reporter->id,'name'=>$reporter->name,'role'=>'reporter']);
+        $category=\App\Models\Category::create(['name'=>'Combined role category']);
+        $ticket=$this->postJson('/api/tickets',['category_id'=>$category->id,'title'=>'Owned incident','description'=>'Can still report','priority'=>'low'])->assertCreated()->json('data.id');
+        $this->patchJson("/api/tickets/{$ticket}/cancel",['reason'=>'No longer needed'])->assertOk();
+    }
     private function payload(string $email): array { return ['name'=>'New User','email'=>$email,'password'=>'test-only-password','password_confirmation'=>'test-only-password']; }
 
     public function test_public_registration_normalizes_email_hashes_password_and_forces_reporter_role(): void {

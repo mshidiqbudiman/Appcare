@@ -47,7 +47,7 @@ async function create(event){
 onMounted(()=>{loadCategories();load();});
 watch(filters,()=>{page.value=1;load();});
 watch(()=>route.query.status,status=>{const next=statuses.includes(status)?status:'';if(filters.status!==next) filters.status=next;});
-function canCancel(ticket){return auth.user?.role==='reporter' && ticket.reporter_id===auth.user.id && ['open','in_progress'].includes(ticket.status);}
+function canCancel(ticket){return auth.user?.roles?.includes('reporter') && ticket.reporter_id===auth.user.id && ['open','in_progress'].includes(ticket.status);}
 function openCancel(ticket){cancelTarget.value=ticket;cancelReason.value='';cancelError.value='';}
 function closeCancel(){if(cancelling.value)return;cancelTarget.value=null;cancelReason.value='';cancelError.value='';}
 async function cancelTicket(){if(cancelling.value || !cancelTarget.value)return;const reason=cancelReason.value.trim();if(reason.length<3){cancelError.value='Please enter a cancellation reason of at least 3 characters.';return;}cancelling.value=true;cancelError.value='';try{await api.patch(`/api/tickets/${cancelTarget.value.id}/cancel`,{reason});cancelTarget.value=null;notice.value='Ticket cancelled.';await load();}catch(e){cancelError.value=errorMessage(e);await load();}finally{cancelling.value=false;}}
