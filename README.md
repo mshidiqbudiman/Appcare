@@ -23,8 +23,18 @@ Aplikasi untuk mencatat dan menangani tiket, melihat laporan, serta menyimpan ma
 
 ## Tampilan aplikasi
 
-Screenshot Dashboard, Tickets, Known Issues & Fixes, dan Reports akan ditambahkan di sini.
+### Dashboard
 
-## Menjalankan project
+![Dashboard AppCare](screenshots/dashboard.png)
 
-Petunjuk instalasi akan ditambahkan setelah konfigurasi project diperiksa.
+### Tickets
+
+![Daftar tiket AppCare](screenshots/tickets.png)
+
+### Known Issues & Fixes
+
+![Known Issues dan Fixes AppCare](screenshots/known-issues.png)
+
+### Reports
+
+![Laporan operasional AppCare](screenshots/reports.png)
