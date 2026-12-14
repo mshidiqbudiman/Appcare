@@ -69,11 +69,7 @@ function rowNumber(index) {
         1
     );
 }
-function roleNames(user) {
-    return user.roles
-        .map((role) => (role === "support" ? "Support Agent" : role))
-        .join(", ");
-}
+function initials(name) { return name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase(); }
 watch(
     () => filters.search,
     () => {
@@ -226,7 +222,7 @@ async function deactivate() {
         <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="page-title">User Management</h1>
-                <p class="text-sm text-slate-500">Manage account access</p>
+                <p class="text-sm text-slate-500">Manage account access, roles, and operational permissions.</p>
             </div>
             <button class="btn-primary" @click="openCreate">
                 Create Account
@@ -247,27 +243,31 @@ async function deactivate() {
             {{ error }}
         </p>
         <div v-if="data" class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <div v-for="item in summaryItems" :key="item.key" class="card">
-                <div class="text-sm text-slate-500">{{ item.label }}</div>
-                <div class="mt-1 text-2xl font-bold">
-                    {{ data.summary[item.key] }}
+            <div v-for="(item, index) in summaryItems" :key="item.key" class="card flex items-center justify-between border border-slate-200 p-4 shadow-sm">
+                <div><div class="text-xs text-slate-500">{{ item.label }}</div>
+                <div class="mt-1 text-xl font-bold">{{ data.summary[item.key] }}</div></div>
+                <span class="flex h-10 w-10 items-center justify-center rounded-lg" :class="['bg-blue-50 text-blue-700','bg-slate-100 text-slate-600','bg-indigo-50 text-indigo-700','bg-emerald-50 text-emerald-700','bg-slate-100 text-slate-500'][index]">
+                    <svg v-if="index === 0" aria-hidden="true" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path stroke-linecap="round" d="M3.5 19v-2a5.5 5.5 0 0 1 11 0v2M16 5.5a3 3 0 0 1 0 5.5M17 13a4.5 4.5 0 0 1 3.5 4.4V19"/></svg>
+                    <svg v-else-if="index === 1 || index === 4" aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path stroke-linecap="round" d="M6.5 20v-2.5a5.5 5.5 0 0 1 11 0V20H6.5Z"/><path v-if="index === 1" stroke-linecap="round" d="M17 16.5h3v4h-3zM18.5 16.5v-1a1.5 1.5 0 0 0-3 0"/></svg>
+                    <svg v-else-if="index === 2" aria-hidden="true" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M12 2.5 19 5v6.5c0 4.4-2.7 7.5-7 10-4.3-2.5-7-5.6-7-10V5l7-2.5Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4"/></svg>
+                    <svg v-else aria-hidden="true" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="m7.5 12 3 3 6-6"/></svg>
+                </span>
                 </div>
-            </div>
         </div>
-        <div class="card mb-5 grid gap-3 md:grid-cols-3">
+        <div class="card mb-0 grid gap-3 rounded-b-none border border-slate-200 p-3 md:grid-cols-[minmax(0,1fr)_130px_130px]">
             <label>
-                <span class="label">Search</span>
+                <span class="sr-only">Search</span>
                 <input
                     v-model="filters.search"
                     class="input"
-                    placeholder="Name or email"
+                    placeholder="⌕  Search by name or email..."
                 />
             </label>
 
             <label>
-                <span class="label">Role</span>
+                <span class="sr-only">Role</span>
                 <select v-model="filters.role" class="input">
-                    <option value="">All roles</option>
+                    <option value="">All Roles</option>
                     <option value="admin">Admin</option>
                     <option value="reporter">Reporter</option>
                     <option value="support">Support Agent</option>
@@ -275,9 +275,9 @@ async function deactivate() {
             </label>
 
             <label>
-                <span class="label">Status</span>
+                <span class="sr-only">Status</span>
                 <select v-model="filters.status" class="input">
-                    <option value="">All statuses</option>
+                    <option value="">All Statuses</option>
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
                 </select>
@@ -285,17 +285,16 @@ async function deactivate() {
         </div>
         <p v-if="loading" role="status" class="card">Loading users…</p>
         <template v-else-if="data"
-            ><div class="table-wrap">
-                <table class="data-table">
+            ><div class="table-wrap rounded-t-none border border-slate-200 bg-white">
+                <table class="data-table text-sm">
                     <thead>
                         <tr>
                             <th>No.</th>
-                            <th>Name</th>
-                            <th>Email</th>
+                            <th>User</th>
                             <th>Role</th>
                             <th>Status</th>
                             <th>Created At (WIB)</th>
-                            <th>Action</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -307,13 +306,12 @@ async function deactivate() {
                             <td>
                                 {{ rowNumber(index) }}
                             </td>
-                            <td>{{ user.name }}</td>
-                            <td>{{ user.email }}</td>
-                            <td class="capitalize">
-                                {{ roleNames(user) }}
+                            <td><div class="flex items-center gap-2"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">{{ initials(user.name) }}</span><span><span class="block font-semibold text-slate-900">{{ user.name }}</span><span class="block text-xs text-slate-500">{{ user.email }}</span></span></div></td>
+                            <td>
+                                <span v-for="role in user.roles" :key="role" class="mr-1 inline-block rounded-full px-2 py-0.5 text-xs capitalize" :class="role === 'admin' ? 'bg-purple-100 text-purple-700' : role === 'support' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'">{{ role === 'support' ? 'Support Agent' : role }}</span>
                             </td>
                             <td>
-                                {{ user.is_active ? "Active" : "Inactive" }}
+                                <span class="rounded-full px-2 py-0.5 text-xs" :class="user.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'">● {{ user.is_active ? "Active" : "Inactive" }}</span>
                             </td>
                             <td class="whitespace-nowrap">
                                 {{ formatDateTime(user.created_at) }}
@@ -321,11 +319,11 @@ async function deactivate() {
                             <td>
                                 <div
                                     v-if="!user.roles.includes('admin')"
-                                    class="flex flex-wrap gap-3"
+                                    class="flex flex-wrap gap-1.5"
                                 >
                                     <button
                                         type="button"
-                                        class="font-semibold text-blue-700"
+                                        class="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700"
                                         @click="openEdit(user)"
                                     >
                                         Edit
@@ -337,17 +335,17 @@ async function deactivate() {
                                             !user.roles.includes('support')
                                         "
                                         type="button"
-                                        class="font-semibold text-blue-700"
+                                        class="rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white"
                                         :disabled="saving"
                                         @click="addSupport(user)"
                                     >
-                                        Add Support
+                                        + Support
                                     </button>
 
                                     <button
                                         v-if="user.is_active"
                                         type="button"
-                                        class="font-semibold text-rose-700"
+                                        class="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700"
                                         @click="deactivating = user"
                                     >
                                         Deactivate
@@ -356,7 +354,7 @@ async function deactivate() {
                                     <button
                                         v-else
                                         type="button"
-                                        class="font-semibold text-emerald-700"
+                                        class="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700"
                                         :disabled="saving"
                                         @click="activate(user)"
                                     >
@@ -369,7 +367,7 @@ async function deactivate() {
                             </td>
                         </tr>
                         <tr v-if="!data.users.data.length">
-                            <td colspan="7" class="text-center text-slate-500">
+                            <td colspan="6" class="text-center text-slate-500">
                                 No users found.
                             </td>
                         </tr>
@@ -384,20 +382,21 @@ async function deactivate() {
             />
         </template>
 
-        <Modal v-if="createOpen" title="Create Account" @close="closeForm">
+        <Modal v-if="createOpen" title="Create Account" subtitle="Fill in the details below to add a new team member." @close="closeForm">
             <form
-                class="space-y-3"
+                class="space-y-4"
                 novalidate
                 @submit.prevent="create"
                 @input="interact($event, createValidation)"
                 @change="interact($event, createValidation)"
             >
                 <label>
-                    <span class="label">Full Name</span>
+                    <span class="label">Full Name <span class="text-rose-600">*</span></span>
                     <input
                         v-model="createForm.name"
                         name="name"
                         class="input"
+                        placeholder="e.g., Muhammad Shidiq Budiman"
                         required
                         maxlength="255"
                     />
@@ -410,12 +409,13 @@ async function deactivate() {
                 </label>
 
                 <label>
-                    <span class="label">Email Address</span>
+                    <span class="label">Email Address <span class="text-rose-600">*</span></span>
                     <input
                         v-model="createForm.email"
                         name="email"
                         class="input"
                         type="email"
+                        placeholder="e.g., name@example.com"
                         required
                     />
                     <span
@@ -427,7 +427,7 @@ async function deactivate() {
                 </label>
 
                 <label>
-                    <span class="label">Role</span>
+                    <span class="label">Role <span class="text-rose-600">*</span></span>
                     <select
                         v-model="createForm.role"
                         name="role"
@@ -446,7 +446,7 @@ async function deactivate() {
                 </label>
 
                 <label>
-                    <span class="label">Password</span>
+                    <span class="label">Password <span class="text-rose-600">*</span></span>
                     <PasswordInput
                         v-model="createForm.password"
                         name="password"
@@ -463,7 +463,7 @@ async function deactivate() {
                 </label>
 
                 <label>
-                    <span class="label">Confirm Password</span>
+                    <span class="label">Confirm Password <span class="text-rose-600">*</span></span>
                     <PasswordInput
                         v-model="createForm.password_confirmation"
                         name="password_confirmation"
@@ -490,9 +490,11 @@ async function deactivate() {
                     {{ formError }}
                 </p>
 
-                <button class="btn-primary" :disabled="saving">
-                    {{ saving ? "Creating…" : "Create Account" }}
-                </button>
+                <p class="text-xs text-slate-400">Must be at least 8 characters with a mix of letters and numbers.</p>
+                <div class="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                    <button type="button" class="btn-secondary" @click="closeForm">Cancel</button>
+                    <button class="btn-primary" :disabled="saving">{{ saving ? "Creating…" : "Create Account" }}</button>
+                </div>
             </form>
         </Modal>
 

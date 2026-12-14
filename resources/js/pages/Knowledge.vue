@@ -308,11 +308,10 @@ onUnmounted(() => {
             <button
                 v-if="staff"
                 type="button"
-                class="knowledge-create-button"
+                class="btn-primary"
                 @click="openArticleEditor"
             >
-                <span aria-hidden="true">+</span>
-                New article
+                Create article
             </button>
         </header>
 
@@ -791,7 +790,6 @@ onUnmounted(() => {
     margin-bottom: 1.25rem;
 }
 
-.knowledge-create-button,
 .knowledge-detail-button,
 .knowledge-copy-button,
 .knowledge-delete-button {
@@ -804,7 +802,6 @@ onUnmounted(() => {
     font-weight: 600;
 }
 
-.knowledge-create-button:hover,
 .knowledge-detail-button:hover,
 .knowledge-copy-button:hover {
     background: #f8fafc;
@@ -848,12 +845,6 @@ onUnmounted(() => {
     opacity: 0.6;
 }
 
-.knowledge-create-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    white-space: nowrap;
-}
 
 .knowledge-notice {
     margin-bottom: 1rem;

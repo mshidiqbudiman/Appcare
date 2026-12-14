@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onUnmounted } from "vue";
 
-const props = defineProps({ title: String, scrollable: Boolean });
+const props = defineProps({ title: String, subtitle: String, scrollable: Boolean });
 defineEmits(["close"]);
 
 let previousBodyOverflow;
@@ -38,10 +38,10 @@ onUnmounted(() => {
                         : 'mb-5'
                 "
             >
-                <h2 class="text-xl font-semibold">{{ title }}</h2>
+                <div><h2 class="text-lg font-semibold">{{ title }}</h2><p v-if="subtitle" class="mt-1 text-xs text-slate-500">{{ subtitle }}</p></div>
                 <button
                     aria-label="Close"
-                    class="text-xl"
+                    class="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-lg text-slate-500"
                     @click="$emit('close')"
                 >
                     ×

@@ -115,8 +115,8 @@ onUnmounted(() => trendChart?.destroy());
             <router-link
                 v-if="isStaff"
                 to="/tickets?new=1"
-                class="dashboard-new-ticket"
-                >+ New ticket</router-link
+                class="btn-primary"
+                >Create ticket</router-link
             >
         </header>
         <p v-if="loading" class="card">Loading dashboard…</p>
@@ -351,18 +351,6 @@ onUnmounted(() => trendChart?.destroy());
     justify-content: space-between;
     gap: 1rem;
     margin-bottom: 1.1rem;
-}
-.dashboard-new-ticket {
-    border-radius: 0.45rem;
-    background: #10243f;
-    padding: 0.5rem 0.75rem;
-    color: white;
-    font-size: 0.75rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.dashboard-new-ticket:hover {
-    background: #1d4ed8;
 }
 .dashboard-metrics {
     display: grid;

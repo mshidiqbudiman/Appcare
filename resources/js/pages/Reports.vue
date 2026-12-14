@@ -267,7 +267,8 @@ onUnmounted(() => trendChart?.destroy());
                     :disabled="!data || loading"
                     @click="exportReport"
                 >
-                    ↓ Export Report
+                    <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.75h8l4 4V21.25H6a2 2 0 0 1-2-2V4.75a2 2 0 0 1 2-2Z"/><path d="M14 2.75v4h4M8 12h8M8 16h8"/></svg>
+                    Export Report
                 </button>
                 <button type="submit" class="reports-apply">
                     Apply Filter
@@ -525,6 +526,9 @@ onUnmounted(() => trendChart?.destroy());
     margin-left: auto;
 }
 .reports-export {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     min-height: 2.1rem;
     padding: 0.35rem 0.75rem;
     border-radius: 0.45rem;

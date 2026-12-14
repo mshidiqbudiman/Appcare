@@ -113,7 +113,7 @@ class ApiController extends Controller {
         if (!$this->staff()) return $this->fail('Forbidden.',403); if ($ticket->status!=='in_progress' || $ticket->resolution()->exists()) return $this->fail('Resolution cannot be recorded.',409);
         $resolution=DB::transaction(function () use ($request,$ticket) { $resolution=$ticket->resolution()->create($request->validated()+['resolved_by'=>Auth::id()]); $this->log($ticket,'resolution_recorded','Root cause and solution recorded.'); return $resolution; }); return $this->ok($resolution,201);
     }
-    public function categories(): JsonResponse { return $this->ok(Category::orderBy('name')->get()); }
+    public function categories(): JsonResponse { return $this->ok(Category::withCount('tickets')->orderBy('name')->get()); }
     public function supportAgents(): JsonResponse { if (!$this->staff()) return $this->fail('Forbidden.',403); return $this->ok(User::whereIn('role',['admin','support'])->orWhereHas('roles',fn($q)=>$q->where('name','support'))->orderBy('name')->get(['id','name','role'])->map(fn($user)=>$user->only(['id','name','role'])+['roles'=>$user->roleNames()])); }
     public function createCategory(ApiRequest $request): JsonResponse { if (!Auth::user()->hasRole('admin')) return $this->fail('Forbidden.',403); return $this->ok(Category::create($request->validated()),201); }
     public function updateCategory(ApiRequest $request, Category $category): JsonResponse { if (!Auth::user()->hasRole('admin')) return $this->fail('Forbidden.',403); $category->update($request->validated()); return $this->ok($category->refresh()); }
