@@ -38,3 +38,11 @@ Aplikasi untuk mencatat dan menangani tiket, melihat laporan, serta menyimpan ma
 ### Reports
 
 ![Laporan operasional AppCare](screenshots/reports.png)
+
+### Categories
+
+![Daftar kategori AppCare](screenshots/categories.png)
+
+### User Management
+
+![Manajemen pengguna AppCare](screenshots/user-management.png)
